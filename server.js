@@ -91,10 +91,19 @@ async function handle(req, res) {
   const getReqHeader = (key) => req.get(key);
   const workers_url = `${req.protocol}://${req.get('host')}`;
 
+  // CORS 预检（OPTIONS）处理，对齐原项目 PREFLIGHT_INIT
+  if (req.method === 'OPTIONS' && req.get('access-control-request-headers')) {
+    res.set('Access-Control-Allow-Origin', '*');
+    res.set('Access-Control-Allow-Methods', 'GET,POST,PUT,PATCH,TRACE,DELETE,HEAD,OPTIONS');
+    res.set('Access-Control-Max-Age', '1728000');
+    return res.status(204).end();
+  }
+
   // 在 URL 解析前基于原始请求串处理 %3A（镜像 tag 的兼容写法），
   // 避免 URL 构造时 %3A 被解码为 ':' 导致后续逻辑失效
   let rawPath = req.originalUrl;
-  if (!/%2F/.test(rawPath) && /%3A/.test(rawPath)) {
+  const queryString = rawPath.split('?')[1] || '';
+  if (!/%2F/.test(queryString) && /%3A/.test(rawPath)) {
     rawPath = rawPath.replace(/%3A(?=.*?&)/, '%3Alibrary%2F');
     log('debug', `handle_url(raw): ${rawPath}`);
   }
@@ -244,7 +253,7 @@ function buildHeaders(req) {
 /**
  * 将上游响应流式写回客户端，并处理 Www-Authenticate / Location 重写
  */
-function pipeResponse(res, r, workers_url, hub_host) {
+function pipeResponse(res, r, workers_url, hub_host, opts = {}) {
   const newHeaders = new Headers(r.headers);
 
   // 修改 Www-Authenticate 头：docker.io 上游把 realm 指向本服务的 /token 端点；
@@ -257,6 +266,15 @@ function pipeResponse(res, r, workers_url, hub_host) {
     }
   }
   newHeaders.set('access-control-allow-origin', '*');
+  newHeaders.set('access-control-expose-headers', '*');
+  // 对齐原项目 proxy()：移除可能干扰客户端的响应头
+  newHeaders.delete('content-security-policy');
+  newHeaders.delete('content-security-policy-report-only');
+  newHeaders.delete('clear-site-data');
+  // 仅重定向跟随（原 proxy 路径）设置短缓存，避免误缓存 token / 主响应
+  if (opts.cacheControl) {
+    newHeaders.set('Cache-Control', 'max-age=1500');
+  }
 
   // 处理重定向
   if (newHeaders.get('Location')) {
@@ -288,7 +306,7 @@ async function followRedirect(res, location, baseHost, workers_url) {
     return res.status(500).send('Bad redirect location: ' + location);
   }
   const r = await fetchWithTimeout(urlObj.href, { redirect: 'follow' });
-  return pipeResponse(res, r, workers_url, baseHost);
+  return pipeResponse(res, r, workers_url, baseHost, { cacheControl: true });
 }
 
 async function proxyUrl(res, req, url, workers_url, hub_host) {

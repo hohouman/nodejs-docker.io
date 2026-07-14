@@ -69,6 +69,10 @@ docker run -d --name nodejs-docker.io -p 3000:3000 \
 
 设置后，仅白名单内的上游主机可被代理，其余返回 `403 Forbidden`。
 
+### 🌐 CORS 预检
+
+服务自动响应浏览器的 CORS 预检（`OPTIONS` 且带 `Access-Control-Request-Headers`），返回 `Access-Control-Allow-Origin: *`、`Access-Control-Allow-Methods` 与 `Access-Control-Max-Age: 1728000`，便于 Web 客户端跨域拉取。无需额外配置。
+
 ## 🐳 如何使用？
 
 假设服务运行在 `http://localhost:3000`：
