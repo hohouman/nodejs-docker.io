@@ -1,0 +1,19 @@
+services:
+  nodejs-docker.io:
+    # 本地构建或直接使用已推送的 GHCR 镜像
+    build: .
+    # image: ghcr.io/<你的用户名>/nodejs-docker.io:latest
+    container_name: nodejs-docker.io
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      # 可选：覆盖默认上游仓库
+      # - HUB_HOST=registry-1.docker.io
+      # 可选：主页 302 跳转到指定地址
+      # - URL302=https://example.com
+      # 可选：主页伪装（设为 nginx 则显示 nginx 默认页）
+      # - URL=nginx
+      # 可选：追加需要屏蔽的爬虫 UA（空格/换行分隔）
+      # - UA=netcraft
+    restart: unless-stopped
