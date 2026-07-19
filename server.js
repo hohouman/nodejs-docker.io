@@ -7,6 +7,9 @@ import { Readable } from 'stream';
 
 const app = express();
 
+// Railway 等 PaaS 在前面终止 TLS，需信任代理才能正确识别客户端真实协议
+app.set('trust proxy', true);
+
 // Docker 镜像仓库主机地址（可被环境变量 HUB_HOST 覆盖）
 const DEFAULT_HUB_HOST = process.env.HUB_HOST || 'registry-1.docker.io';
 // Docker 默认认证服务器地址（docker.io）
@@ -89,7 +92,9 @@ app.all('*', async (req, res) => {
 
 async function handle(req, res) {
   const getReqHeader = (key) => req.get(key);
-  const workers_url = `${req.protocol}://${req.get('host')}`;
+  // 优先使用反向代理传递的真实协议，避免 TLS 终止后误写成 http（否则 Www-Authenticate 的 realm 会变成 http，docker 客户端取不到 token）
+  const proto = req.get('x-forwarded-proto') || req.protocol;
+  const workers_url = `${proto}://${req.get('host')}`;
 
   // CORS 预检（OPTIONS）处理，对齐原项目 PREFLIGHT_INIT
   if (req.method === 'OPTIONS' && req.get('access-control-request-headers')) {
